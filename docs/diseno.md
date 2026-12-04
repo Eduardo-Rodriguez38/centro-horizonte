@@ -210,3 +210,12 @@ try {
 | Fecha | Cambio | Motivo |
 |---|---|---|
 | | | |
+## Workflow de consultas (n8n) - decisiones
+
+- **Webhook POST** `/consultas` recibe `id` y `question`.
+- **Documento completo**: se lee `knowledge_base.md` y se envía entero a Gemini, sin fragmentar.
+- **Prompt** en el nodo de código "Code in JavaScript": incluye la política de `resolved` / `needs_review`, las fuentes válidas y el contrato JSON.
+- **Modelo**: `gemini-3.5-flash-lite` (el 2.5 ya no está disponible para cuentas nuevas).
+- **Validación en n8n**: se fuerza el `id`, se filtran las fuentes y se revisa la coherencia de `resolved` y `needs_review`. Cualquier fallo se convierte en `needs_review` con motivo.
+- **Ruta del documento**: `C:/files/knowledge/knowledge_base.md`, porque n8n corre en Windows.
+- **Pruebas**: consulta resuelta (`consulta_001`) y consulta fuera de alcance (clima), ambas con el resultado esperado.
