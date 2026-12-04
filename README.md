@@ -30,6 +30,36 @@ El equipo desarrollará `processor.py` y `workflow.json` siguiendo la consigna d
 
 Pueden usar las plantillas de `plantillas/` para crear los documentos de `docs/` al comenzar el primer hito. Si ya escribieron sus documentos, conserven ese trabajo. Las plantillas no son evidencias de trabajo hasta que el equipo las complete.
 
+## Cómo ejecutar el procesador
+
+Requisitos: Python 3.11 o posterior (solo biblioteca estándar) y n8n levantado según la [guía de inicio](guia_de_inicio.md), con el workflow del equipo publicado.
+
+1. Crear la configuración local a partir del ejemplo (no se sube al repositorio):
+
+   ```powershell
+   Copy-Item config.example.json config.json
+   ```
+
+   | Campo | Significado |
+   |---|---|
+   | `webhook_url` | URL de producción del Webhook de n8n |
+   | `inbox_dir` | Carpeta con las consultas `.txt` |
+   | `state_file` | Archivo JSON donde se guarda el estado de cada consulta |
+   | `max_intentos` | (Opcional) Intentos máximos para una consulta en `error`. Si no está, se usa 3 |
+
+2. Ejecutar desde la carpeta del proyecto:
+
+   ```powershell
+   python processor.py
+   ```
+
+   Para usar otra configuración: `python processor.py otra_config.json`.
+
+3. El resultado de cada consulta queda en `data/state.json`. Al ejecutar de nuevo:
+   - las consultas `resolved` y `needs_review` se omiten;
+   - las consultas en `error` se reintentan, hasta `max_intentos`;
+   - si el archivo de estado está dañado, el programa lo informa, termina con código 2 y no lo modifica.
+
 ## Documentación de la solución del equipo
 
 Durante el proyecto, reemplacen esta sección con información concreta:
