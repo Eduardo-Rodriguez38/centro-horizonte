@@ -30,6 +30,30 @@ El equipo desarrollará `processor.py` y `workflow.json` siguiendo la consigna d
 
 Pueden usar las plantillas de `plantillas/` para crear los documentos de `docs/` al comenzar el primer hito. Si ya escribieron sus documentos, conserven ese trabajo. Las plantillas no son evidencias de trabajo hasta que el equipo las complete.
 
+## Cómo conectar el sistema completo
+
+El recorrido de una consulta es: `inbox/*.txt` → `processor.py` → Webhook de n8n → Gemini → n8n → `processor.py` → `data/state.json`.
+
+1. Levantar n8n con Docker Desktop abierto (ver la [guía de inicio](guia_de_inicio.md)):
+
+   ```powershell
+   docker compose up -d --wait
+   ```
+
+2. En n8n (http://localhost:5678), crear una credencial **Google Gemini(PaLM) Api** con una clave propia de la capa gratuita. La clave no se guarda en el repositorio.
+3. Crear un workflow vacío y, desde el menú `…` del lienzo, elegir **Import from File** y seleccionar `workflow.json`.
+4. Abrir el nodo **HTTP Request** y seleccionar la credencial propia en el campo de Google Gemini(PaLM) Api.
+5. Guardar y **publicar** el workflow. La URL de producción queda en `http://127.0.0.1:5678/webhook/consultas`, que es la de `config.example.json`.
+6. Probar una consulta antes de procesar el inbox:
+
+   ```powershell
+   Invoke-RestMethod -Method Post -Uri http://127.0.0.1:5678/webhook/consultas -ContentType "application/json" -Body '{"id":"prueba_manual","question":"Como puedo contactar al area administrativa?"}' | ConvertTo-Json
+   ```
+
+   Debe devolver un JSON con `id`, `category`, `status`, `answer`, `reason` y `sources`.
+
+7. Ejecutar el procesador como se indica en la sección siguiente.
+
 ## Cómo ejecutar el procesador
 
 Requisitos: Python 3.11 o posterior (solo biblioteca estándar) y n8n levantado según la [guía de inicio](guia_de_inicio.md), con el workflow del equipo publicado.
