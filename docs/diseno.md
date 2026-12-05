@@ -209,7 +209,10 @@ try {
 
 | Fecha | Cambio | Motivo |
 |---|---|---|
-| | | |
+| 2026-12-04 | Workflow final de Juan: el prompt se arma en un nodo Code y se llama a Gemini con HTTP Request (no con Basic LLM Chain), con `temperature: 0` y `responseMimeType: application/json` | Control total del cuerpo de la solicitud y salida en JSON |
+| 2026-12-04 | Ruta del documento: `C:/files/...` → `/files/knowledge/knowledge_base.md` | La consigna exige n8n dentro de Docker; ahí el documento está montado en `/files/knowledge/` |
+| 2026-12-04 | HTTP Request: autenticación con la credencial "Google Gemini(PaLM) Api" de n8n en lugar del encabezado `x-goog-api-key` | La consigna pide usar la credencial de n8n y no guardar la clave en el workflow |
+| 2026-12-04 | Pendiente de revisar: el último nodo Code convierte fallos de formato del modelo en `needs_review` | La especificación indica que un fallo técnico es `error` y lo registra Python |
 ## Workflow de consultas (n8n) - decisiones
 
 - **Webhook POST** `/consultas` recibe `id` y `question`.
@@ -217,5 +220,5 @@ try {
 - **Prompt** en el nodo de código "Code in JavaScript": incluye la política de `resolved` / `needs_review`, las fuentes válidas y el contrato JSON.
 - **Modelo**: `gemini-3.5-flash-lite` (el 2.5 ya no está disponible para cuentas nuevas).
 - **Validación en n8n**: se fuerza el `id`, se filtran las fuentes y se revisa la coherencia de `resolved` y `needs_review`. Cualquier fallo se convierte en `needs_review` con motivo.
-- **Ruta del documento**: `C:/files/knowledge/knowledge_base.md`, porque n8n corre en Windows.
+- **Ruta del documento**: `/files/knowledge/knowledge_base.md`, la carpeta montada en el contenedor de Docker (la versión inicial usaba `C:/files/...` porque se probó con n8n instalado en Windows).
 - **Pruebas**: consulta resuelta (`consulta_001`) y consulta fuera de alcance (clima), ambas con el resultado esperado.

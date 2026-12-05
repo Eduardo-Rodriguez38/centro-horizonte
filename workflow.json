@@ -1,5 +1,5 @@
 {
-  "name": "My workflow",
+  "name": "centro Horizonte - Consultas",
   "nodes": [
     {
       "parameters": {
@@ -11,25 +11,25 @@
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2.2,
       "position": [
-        0,
-        0
+        -256,
+        -48
       ],
-      "id": "21919457-4d0b-4c7d-b860-2d4465bb8d6d",
+      "id": "9786d376-a0d8-403c-af9a-b9acde4bb06d",
       "name": "Webhook",
       "webhookId": "05781396-ade7-498b-b879-aac6e224452f"
     },
     {
       "parameters": {
-        "fileSelector": "C:/files/knowledge/knowledge_base.md",
+        "fileSelector": "/files/knowledge/knowledge_base.md",
         "options": {}
       },
       "type": "n8n-nodes-base.readWriteFile",
       "typeVersion": 1.1,
       "position": [
-        224,
-        0
+        -32,
+        -48
       ],
-      "id": "7b063ac3-3974-4966-83d2-438f5b493036",
+      "id": "7f97b862-68b8-4a4c-93cd-1d05e7d6ca27",
       "name": "Read/Write Files from Disk"
     },
     {
@@ -41,10 +41,10 @@
       "type": "n8n-nodes-base.extractFromFile",
       "typeVersion": 1.2,
       "position": [
-        448,
-        0
+        192,
+        -48
       ],
-      "id": "989fdc6f-6c72-4a6c-a67d-471418a964c6",
+      "id": "d234cb68-cefb-4872-ac18-80affa9f329b",
       "name": "Extract from File"
     },
     {
@@ -54,25 +54,18 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        672,
-        0
+        416,
+        -48
       ],
-      "id": "bd906ae9-04ac-4b64-8991-426e628fe3d0",
+      "id": "2f995f99-5b87-4917-8eba-83731c3a9ecb",
       "name": "Code in JavaScript"
     },
     {
       "parameters": {
         "method": "POST",
         "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
-        "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [
-            {
-              "name": "x-goog-api-key",
-              "value": "REEMPLAZAR_POR_TU_CLAVE."
-            }
-          ]
-        },
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googlePalmApi",
         "sendBody": true,
         "specifyBody": "json",
         "jsonBody": "={{ $json.requestBody }}",
@@ -81,11 +74,17 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.5,
       "position": [
-        896,
-        0
+        640,
+        -48
       ],
-      "id": "1eeddc86-bc65-448a-9197-d50ec93bf6c7",
-      "name": "HTTP Request"
+      "id": "38e198c0-db24-4aa9-9e07-234eb97e15b7",
+      "name": "HTTP Request",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "BbeMOkA6z48yKzqt",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
     },
     {
       "parameters": {
@@ -94,10 +93,10 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1120,
-        0
+        864,
+        -48
       ],
-      "id": "2692a235-501c-473b-be15-588766476c73",
+      "id": "a21eb465-e87b-4c79-824f-81190a1a0326",
       "name": "Code in JavaScript1"
     },
     {
@@ -109,10 +108,10 @@
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.5,
       "position": [
-        1296,
-        0
+        1040,
+        -48
       ],
-      "id": "cf76eb4b-a688-4617-b1ba-5e6bec63c22b",
+      "id": "569f559a-8936-4a22-8331-722bf952f7ca",
       "name": "Respond to Webhook"
     }
   ],
@@ -190,11 +189,11 @@
     "executionOrder": "v1",
     "binaryMode": "separate"
   },
-  "versionId": "9fbb5ad1-9909-4e56-b271-8c92d2f2db0a",
+  "versionId": "31f6acc2-539c-40c7-95a0-77ee9279f7b4",
   "meta": {
-    "instanceId": "7dd26fe13bcc3621e96d2e161a7f53c93132a5924729bf769e06a7306ede9ef8"
+    "instanceId": "2facc61a7655afd43bb433a502c7b65dc1438c5930b7ffc289ba5e3376210115"
   },
   "nodeGroups": [],
-  "id": "muB3mssH3DbBzW6r",
+  "id": "0ZE9wynroP6ypTJ3",
   "tags": []
 }

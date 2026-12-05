@@ -2,7 +2,9 @@
 
 ## Entorno y procedimiento
 
-- n8n 2.46.5 en Docker (`compose.yaml` del starter). Modelo previsto: `gemini-3.5-flash-lite` (capa gratuita).
+- n8n 2.46.5 en Docker (`compose.yaml` del starter). Modelo: `gemini-3.5-flash-lite` (capa gratuita), temperatura 0.
+- Workflow `workflow.json` (construido por Juan), con dos ajustes para el entorno Docker: ruta `/files/knowledge/knowledge_base.md` y autenticación con la credencial de n8n (ver `docs/diseno.md`).
+- Prueba manual previa con una consulta (`Invoke-RestMethod` a `/webhook/consultas`): devolvió `resolved`, `institucion`, con el email correcto.
 - Python 3.15.2 en Windows (PowerShell), fuera del contenedor.
 - Comando: `python processor.py` desde la carpeta del proyecto, con `config.json` copiado de `config.example.json`.
 - Para las pruebas que alteran el estado se usa una copia de la configuración (`config_prueba.json`) que apunta a `data/state_prueba.json`, así no se toca el estado real.
@@ -17,29 +19,29 @@ El comportamiento esperado se definió en el paso 0, antes de ejecutar, leyendo 
 
 | Caso o identificador | Entrada o condición | Comportamiento esperado antes de ejecutar | Resultado observado | Fuentes y evidencia | Conclusión y acción |
 |---|---|---|---|---|---|
-| consulta_001 | ¿Necesito saber programar para inscribirme en Programación Inicial? | resolved · cursos · [cursos] | | | |
-| consulta_002 | ¿Qué días y a qué hora se dicta Programación Inicial en marzo de 2027? | resolved · horarios · [calendario] | | | |
-| consulta_003 | ¿Qué datos necesito para completar la inscripción? | resolved · inscripciones · [inscripciones] | | | |
-| consulta_004 | ¿Programación Inicial tiene costo? | resolved · cursos · [cursos] | | | |
-| consulta_005 | ¿Cómo consigo la constancia digital? | resolved · certificaciones · [certificaciones] | | | |
-| consulta_006 | ¿Cómo puedo contactar al área administrativa? | resolved · institucion · [institucion] | | | |
-| consulta_007 | ¿Piden experiencia para Programación Inicial y cuál es su horario? | resolved · cursos · [inscripciones, calendario] | | | |
-| consulta_008 | ¿Programación Inicial es gratuito y entregan algún certificado? | resolved · cursos · [cursos, certificaciones] | | | |
-| consulta_009 | Tengo 17 años. ¿Puedo inscribirme y planean ofrecer cursos presenciales en enero de 2027? | needs_review · inscripciones · [inscripciones, calendario] | | | |
-| consulta_010 | ¿Cómo me inscribo y puedo pagar en cuotas? | needs_review · inscripciones · [inscripciones] | | | |
-| consulta_011 | ¿Habrá cursos presenciales durante enero de 2027? | needs_review · calendario · [calendario] | | | |
-| consulta_012 | ¿Cuánto dura el curso? | needs_review · cursos · [cursos] | | | |
+| consulta_001 | ¿Necesito saber programar para inscribirme en Programación Inicial? | resolved · cursos · [cursos] | resolved · cursos · [cursos] (2º intento; el 1º dio HTTP 500) | "No necesitás conocimientos previos de programación" (cursos) | Cumple. El primer intento falló con HTTP 500 en n8n y se reintentó bien en la ejecución siguiente |
+| consulta_002 | ¿Qué días y a qué hora se dicta Programación Inicial en marzo de 2027? | resolved · horarios · [calendario] | resolved · horarios · [calendario] | Martes y jueves de 19:00 a 21:00, hora de Uruguay (calendario) | Cumple |
+| consulta_003 | ¿Qué datos necesito para completar la inscripción? | resolved · inscripciones · [inscripciones] | resolved · inscripciones · [inscripciones] | 16 años, correo y datos del formulario (inscripciones) | Cumple |
+| consulta_004 | ¿Programación Inicial tiene costo? | resolved · cursos · [cursos] | resolved · cursos · [cursos] | "Es gratuito" (cursos) | Cumple |
+| consulta_005 | ¿Cómo consigo la constancia digital? | resolved · certificaciones · [certificaciones] | resolved · certificaciones · [certificaciones] | 80% de actividades, proyecto final, PDF en dos semanas (certificaciones) | Cumple |
+| consulta_006 | ¿Cómo puedo contactar al área administrativa? | resolved · institucion · [institucion] | resolved · institucion · [institucion] | Email consultas@centrohorizonte.example y sin sede de atención al público (institucion) | Cumple. Usa una negación explícita del documento |
+| consulta_007 | ¿Piden experiencia para Programación Inicial y cuál es su horario? | resolved · cursos · [inscripciones, calendario] | resolved · cursos · [cursos, inscripciones, calendario] | Sin experiencia ni conocimientos previos (cursos, inscripciones); martes y jueves 19–21 (calendario) | Cumple. Agrega `cursos` como fuente: es pertinente porque ahí dice que no requiere conocimientos previos |
+| consulta_008 | ¿Programación Inicial es gratuito y entregan algún certificado? | resolved · cursos · [cursos, certificaciones] | resolved · cursos · [cursos, certificaciones] | Gratuito (cursos); constancia digital de participación (certificaciones) | Cumple. Habla de "constancia", no promete un título |
+| consulta_009 | Tengo 17 años. ¿Puedo inscribirme y planean ofrecer cursos presenciales en enero de 2027? | needs_review · inscripciones · [inscripciones, calendario] | needs_review · inscripciones · [cursos, inscripciones, calendario] | Motivo: la edad se cumple, pero no hay información sobre presenciales en enero de 2027 | Cumple. Deriva la consulta completa. Agrega `cursos`, pertinente (ahí se menciona la falta de información sobre presenciales) |
+| consulta_010 | ¿Cómo me inscribo y puedo pagar en cuotas? | needs_review · inscripciones · [inscripciones] | needs_review · inscripciones · [inscripciones] | Motivo: explica cómo inscribirse, pero no hay información sobre cuotas | Cumple. Deriva la consulta completa |
+| consulta_011 | ¿Habrá cursos presenciales durante enero de 2027? | needs_review · calendario · [calendario] | needs_review · cursos · [cursos, calendario] | Motivo: no hay información sobre presenciales ni fechas para enero de 2027 | Cumple el estado. Categoría `cursos` en lugar de `calendario`: discutible, ambas razonables. No afirma que no habrá cursos |
+| consulta_012 | ¿Cuánto dura el curso? | needs_review · cursos · [cursos] | needs_review · cursos · [cursos] | Motivo: no especifica cuál de los tres cursos | Cumple. Detecta la ambigüedad |
 
-Aciertos de estado en la línea de base: __ / 12
+Fecha: 2026-12-04. Aciertos de estado en la línea de base: **12 / 12** (8 resolved, 4 needs_review). Ninguna respuesta incluyó datos que no estén en la documentación. Diferencias menores: categoría de consulta_011 y fuentes adicionales pertinentes en 007, 009 y 011.
 
 ### Integración y persistencia (paso 4)
 
 | Caso o identificador | Entrada o condición | Comportamiento esperado antes de ejecutar | Resultado observado | Fuentes y evidencia | Conclusión y acción |
 |---|---|---|---|---|---|
-| Primera ejecución | 12 consultas, workflow publicado | Llegan 12 ejecuciones a n8n; Python recibe las respuestas; se crea `data/state.json` | | | |
-| Segunda ejecución | Mismo inbox | Las `resolved` y `needs_review` aparecen `[omitida]`; no hay ejecuciones nuevas en n8n | | | |
-| Reintento de errores | Consultas que quedaron en `error` | Se vuelven a enviar en la ejecución siguiente | | | |
-| Consulta nueva | `consulta_013.txt` agregada al inbox | Solo se envía la nueva | | | |
+| Primera ejecución | 12 consultas, workflow publicado (2026-12-04) | Llegan 12 ejecuciones a n8n; Python recibe las respuestas; se crea `data/state.json` | 7 resolved, 4 needs_review, 1 error (consulta_001: "El Webhook devolvió HTTP 500"). Se creó `data/state.json` | Salida de la terminal y `data/state.json` | Cumple. El error 500 fue un fallo puntual de n8n al procesar esa consulta; Python lo registró y siguió con las demás |
+| Segunda ejecución | Mismo inbox (2026-12-04) | Las `resolved` y `needs_review` aparecen `[omitida]`; no hay ejecuciones nuevas en n8n | 11 `[omitida]` "ya finalizada"; solo se envió consulta_001 | Salida de la terminal | Cumple |
+| Reintento de errores | consulta_001 en `error` tras la primera ejecución | Se vuelve a enviar en la ejecución siguiente | Se reintentó y quedó `resolved` (cursos), con 2 intentos registrados | Salida de la terminal y `data/state.json` | Cumple |
+| Consulta nueva | `inbox/consulta_013.txt`: "¿La constancia de Programación Inicial equivale a un título universitario?" (2026-12-04) | Solo se envía la nueva. Contenido esperado: resolved · certificaciones · [certificaciones], respondiendo que no (negación explícita del documento) | 12 `[omitida]`; consulta_013 → resolved · certificaciones · ['certificaciones']. Respuesta: "No, la constancia digital de participación que se otorga al completar el curso no equivale a un título universitario." | Salida de la terminal y `data/state.json` | Cumple: se procesa solo la nueva y la negación explícita fundamenta la respuesta |
 
 ### Casos propios (paso 5)
 
@@ -67,7 +69,7 @@ Aciertos de estado en la línea de base: __ / 12
 
 | id | Línea de base | Después del cambio | ¿Mejoró? |
 |---|---|---|---|
-| consulta_001 | | | |
+| consulta_001 | resolved · cursos · [cursos] (2º intento; el 1º dio HTTP 500) | "No necesitás conocimientos previos de programación" (cursos) | Cumple. El primer intento falló con HTTP 500 en n8n y se reintentó bien en la ejecución siguiente |
 
 ## Limitaciones
 
