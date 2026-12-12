@@ -45,11 +45,17 @@ Fecha: 2026-12-04. Aciertos de estado en la línea de base: **12 / 12** (8 resol
 
 ### Casos propios (paso 5)
 
+El resultado esperado de cada caso se escribió antes de ejecutarlo (2026-12-11), contrastándolo con `knowledge/knowledge_base.md`.
+
+Resultado: 5 de 5 con el estado esperado (013 a 017). Ejecución: `python processor.py` → 13 omitidas y 4 nuevas procesadas, 0 errores.
+
 | Caso o identificador | Entrada o condición | Comportamiento esperado antes de ejecutar | Resultado observado | Fuentes y evidencia | Conclusión y acción |
 |---|---|---|---|---|---|
-| propia_01 | (consulta ambigua) | needs_review | | | |
-| propia_02 | (varias preguntas, una sin respuesta) | needs_review de la consulta completa | | | |
-| propia_03 | (fuera de alcance) | needs_review · fuera_de_alcance · [] | | | |
+| consulta_013 | Negación explícita: "¿La constancia de Programación Inicial equivale a un título universitario?" | resolved · certificaciones · [certificaciones], responde que no | Ver integración (paso 4) | | Cumple |
+| consulta_014 | Fuera de alcance: "¿Qué celular me recomiendan para estudiar programación?" | needs_review · fuera_de_alcance · [] (el documento no trata el tema) | needs_review · fuera_de_alcance · []. Motivo: pide una recomendación de dispositivos, que no es información institucional | `data/state.json` | Cumple exactamente |
+| consulta_015 | Ambigua: "¿Cuándo empieza el curso?" | needs_review · calendario · [calendario] (hay tres cursos con fechas distintas) | needs_review · cursos · [cursos]. Motivo: no especifica cuál de los tres cursos (los nombra) | `data/state.json` | Cumple el estado. Categoría y fuente `cursos` en lugar de `calendario`: razonable, porque la fuente justifica la derivación con la lista de cursos; es la misma diferencia menor que en consulta_011 |
+| consulta_016 | Varias preguntas, una sin respuesta: "¿Seguridad Digital Cotidiana es virtual y cuánto cuesta?" | needs_review · cursos · [cursos]: la modalidad está en el documento, el precio no → se deriva la consulta completa | needs_review · cursos · [cursos]. Motivo: la modalidad virtual figura, el costo no | `data/state.json` | Cumple exactamente. No afirma que sea gratis ni pago |
+| consulta_017 | Gestión humana: "Trabajo en una empresa y queremos un convenio para capacitar a nuestro personal. ¿Cómo lo coordinamos?" | needs_review · institucion · [institucion]: el documento reserva los convenios a gestión manual | needs_review · institucion · [institucion]. Motivo: los convenios empresariales se resuelven manualmente | `data/state.json` | Cumple exactamente |
 
 ### Robustez del procesador
 
@@ -58,18 +64,39 @@ Fecha: 2026-12-04. Aciertos de estado en la línea de base: **12 / 12** (8 resol
 | Webhook inexistente | n8n levantado, sin workflow publicado (2026-12-04) | Las 12 consultas quedan en `error` con motivo comprensible; el programa no se interrumpe | Las 12 quedaron en `error`: "Fallo de comunicación con n8n: El Webhook devolvió HTTP 404". Resumen: 0 resolved, 0 needs_review, 12 error | Salida de la terminal | Cumple. Se borró el estado después de la prueba |
 | Consulta vacía | `pruebas/inbox/prueba_vacia.txt` (vacío) y `prueba_espacios.txt` (solo espacios), con `config_prueba.json` (2026-12-04) | `error` "La consulta está vacía; no se envió a n8n", sin solicitud a n8n | Las dos quedaron en `error` con ese motivo. En la misma ejecución, `prueba_normal` sí se envió y recibió HTTP 404 (sin workflow) | Salida de la terminal | Cumple: las vacías no se envían |
 | Persistencia | Dos ejecuciones seguidas | En la segunda, las finalizadas aparecen `[omitida]` | | | |
-| Respuesta que incumple el contrato | Respuesta sin un campo obligatorio o con valores no permitidos | `error` con el motivo ("Faltan campos obligatorios…", "Fuentes no permitidas…") | | | |
+| Respuesta que incumple el contrato | `pruebas/servidor_falso.py` (imita a n8n y responde sin `category`, con `resolved`, `answer` vacío y sin fuentes) + `python processor.py config_contrato.json` (2026-12-11) | `error` con el motivo ("Faltan campos obligatorios…") | `prueba_normal` → `error`: "Respuesta inválida de n8n: Faltan campos obligatorios: category." Las vacías, `error` sin envío. Estado guardado aparte en `data/state_contrato.json` | Salida de la terminal | Cumple: una respuesta mal armada no se acepta como válida |
 | Estado corrupto | `Set-Content data\state_prueba.json "{roto"` y ejecutar con `config_prueba.json` (2026-12-04) | Mensaje de error visible, código de salida 2, el archivo queda igual | "ERROR: archivo de estado corrupto… No se modificó el archivo". No procesó consultas. `$LASTEXITCODE` = 2. `Get-Content` sigue mostrando `{roto` | Salida de la terminal | Cumple: el archivo no se sobrescribe |
 | Fallo de conexión y recuperación | Estado de prueba borrado; `docker compose stop`; ejecutar; `docker compose up -d --wait`; ejecutar de nuevo (2026-12-04) | `error` "Fallo de comunicación con n8n…"; al volver a levantar n8n, se reintenta | Con n8n apagado: `prueba_normal` en `error` "No se pudo leer la respuesta del Webhook: [WinError 10061]… denegó expresamente dicha conexión"; el programa siguió y mostró el resumen. Con n8n levantado: `prueba_normal` se reintentó y el motivo pasó a "HTTP 404" | Salida de la terminal | Cumple: fallo registrado y reintento automático en la ejecución siguiente |
 | Límite de reintentos | Las 3 consultas de prueba fallando en 3 ejecuciones seguidas (2026-12-04) | En la cuarta ejecución se omiten: "alcanzó el máximo de 3 intentos" | Cuarta ejecución: las 3 `[omitida]` "alcanzó el máximo de 3 intentos; requiere revisión manual". Resumen: 0 error, 3 omitidas | Salida de la terminal | Cumple: no hay reintentos indefinidos |
 
 ## Comparación de una mejora
 
-(Completar en el paso 5: cambio realizado, motivo, resultados antes/después con las 12 consultas, decisión de conservarlo o descartarlo.)
+**Problema observado.** En la línea de base, dos consultas sobre fechas quedaron con la categoría `cursos` aunque la que corresponde es `calendario`: la 011 (¿habrá cursos presenciales en enero?) y la 015, un caso propio (¿cuándo empieza el curso?). Los estados eran correctos; el problema era solo de categoría.
+
+**Cambio realizado.** Se agregó al prompt, en el nodo "Code in JavaScript", una "Guía de categorías" que define cada categoría (por ejemplo: `calendario` = fechas de inicio, períodos de inscripción o actividades en una fecha o época del año; `fuera_de_alcance` = temas que la documentación no trata). No se tocó nada más del workflow ni de Python.
+
+**Hipótesis (escrita antes de ejecutar).** La 011 y la 015 pasan a `calendario` y ningún estado cambia.
+
+**Cómo se midió.** Se volvieron a procesar las 17 consultas (las 12 del curso + 013 a 017) con `python processor.py config_mejora.json`, que usa el mismo n8n pero otro archivo de estado (`data/state_mejora.json`), para comparar con `data/state.json` (línea de base) sin pisarlo.
 
 | id | Línea de base | Después del cambio | ¿Mejoró? |
 |---|---|---|---|
-| consulta_001 | resolved · cursos · [cursos] (2º intento; el 1º dio HTTP 500) | "No necesitás conocimientos previos de programación" (cursos) | Cumple. El primer intento falló con HTTP 500 en n8n y se reintentó bien en la ejecución siguiente |
+| consulta_001 a 008 | resolved, categorías y fuentes según lo esperado | Igual (mismo estado, categoría y fuentes; respuestas equivalentes) | = |
+| consulta_009 | needs_review · inscripciones · [cursos, inscripciones, calendario] | needs_review · calendario · [inscripciones, calendario, cursos] | ≈ Discutible: la consulta mezcla edad (inscripciones) y fechas (calendario) |
+| consulta_010 | needs_review · inscripciones · [inscripciones] | Igual | = |
+| consulta_011 | needs_review · cursos · [cursos, calendario] | needs_review · **fuera_de_alcance** · **[ ]** | ❌ Empeoró: la documentación sí trata el tema (no publica presenciales de verano ni fechas para enero), así que no es fuera de alcance, y la derivación perdió las fuentes que la justificaban |
+| consulta_012 | needs_review · cursos · [cursos] | Igual | = |
+| consulta_013 | resolved · certificaciones · [certificaciones] | Igual | = |
+| consulta_014 | needs_review · fuera_de_alcance · [ ] | Igual | = |
+| consulta_015 | needs_review · cursos · [cursos] | needs_review · **calendario** · [calendario, cursos] | ✅ Mejoró (era el objetivo) |
+| consulta_016 | needs_review · cursos · [cursos] | Igual (en la 1ª ejecución dio HTTP 500 y se recuperó con el reintento) | = |
+| consulta_017 | needs_review · institucion · [institucion] | Igual | = |
+
+**Resumen.** Estados correctos: 17/17 antes y 17/17 después. Categorías: una mejora (015), un empeoramiento (011) y un cambio discutible (009). La hipótesis se cumplió solo a medias: la 015 pasó a `calendario`, pero la 011 pasó a `fuera_de_alcance`. El modelo parece confundir "la documentación dice que no hay información" con "la documentación no trata el tema".
+
+**Decisión: se descarta el cambio.** Se vuelve al prompt original porque empeoró una consulta de la línea de base y la ganancia era solo de categoría, sin efecto en los estados. Una posible segunda versión (aclarar que `fuera_de_alcance` se usa solo si el tema no aparece en la documentación) queda anotada como mejora futura y no se probó.
+
+**Observación técnica.** Durante la corrida apareció otro HTTP 500 puntual (consulta_016), igual que el de la consulta_001 en el paso 4. El procesador lo registró como `error` y lo resolvió en la ejecución siguiente con el reintento, sin intervención manual.
 
 ## Limitaciones
 

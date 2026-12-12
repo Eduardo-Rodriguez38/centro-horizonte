@@ -213,6 +213,7 @@ try {
 | 2026-12-04 | Ruta del documento: `C:/files/...` → `/files/knowledge/knowledge_base.md` | La consigna exige n8n dentro de Docker; ahí el documento está montado en `/files/knowledge/` |
 | 2026-12-04 | HTTP Request: autenticación con la credencial "Google Gemini(PaLM) Api" de n8n en lugar del encabezado `x-goog-api-key` | La consigna pide usar la credencial de n8n y no guardar la clave en el workflow |
 | 2026-12-04 | Pendiente de revisar: el último nodo Code convierte fallos de formato del modelo en `needs_review` | La especificación indica que un fallo técnico es `error` y lo registra Python |
+| 2026-12-11 | Se probó agregar al prompt una "Guía de categorías" (definición de cada categoría). **Descartado**: se volvió al prompt original | Mejoró la categoría de la consulta_015, pero la consulta_011 pasó a `fuera_de_alcance` sin fuentes. Detalle en `docs/pruebas.md`, "Comparación de una mejora" |
 ## Workflow de consultas (n8n) - decisiones
 
 - **Webhook POST** `/consultas` recibe `id` y `question`.
