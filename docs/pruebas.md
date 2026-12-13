@@ -63,7 +63,7 @@ Resultado: 5 de 5 con el estado esperado (013 a 017). Ejecución: `python proces
 |---|---|---|---|---|---|
 | Webhook inexistente | n8n levantado, sin workflow publicado (2026-12-04) | Las 12 consultas quedan en `error` con motivo comprensible; el programa no se interrumpe | Las 12 quedaron en `error`: "Fallo de comunicación con n8n: El Webhook devolvió HTTP 404". Resumen: 0 resolved, 0 needs_review, 12 error | Salida de la terminal | Cumple. Se borró el estado después de la prueba |
 | Consulta vacía | `pruebas/inbox/prueba_vacia.txt` (vacío) y `prueba_espacios.txt` (solo espacios), con `config_prueba.json` (2026-12-04) | `error` "La consulta está vacía; no se envió a n8n", sin solicitud a n8n | Las dos quedaron en `error` con ese motivo. En la misma ejecución, `prueba_normal` sí se envió y recibió HTTP 404 (sin workflow) | Salida de la terminal | Cumple: las vacías no se envían |
-| Persistencia | Dos ejecuciones seguidas | En la segunda, las finalizadas aparecen `[omitida]` | | | |
+| Persistencia | Dos ejecuciones seguidas con el inbox real (2026-12-04) | En la segunda, las finalizadas aparecen `[omitida]` | 11 `[omitida]` "ya finalizada"; solo se reenvió la que estaba en `error` | Salida de la terminal (ver Integración, paso 4) | Cumple |
 | Respuesta que incumple el contrato | `pruebas/servidor_falso.py` (imita a n8n y responde sin `category`, con `resolved`, `answer` vacío y sin fuentes) + `python processor.py config_contrato.json` (2026-12-11) | `error` con el motivo ("Faltan campos obligatorios…") | `prueba_normal` → `error`: "Respuesta inválida de n8n: Faltan campos obligatorios: category." Las vacías, `error` sin envío. Estado guardado aparte en `data/state_contrato.json` | Salida de la terminal | Cumple: una respuesta mal armada no se acepta como válida |
 | Estado corrupto | `Set-Content data\state_prueba.json "{roto"` y ejecutar con `config_prueba.json` (2026-12-04) | Mensaje de error visible, código de salida 2, el archivo queda igual | "ERROR: archivo de estado corrupto… No se modificó el archivo". No procesó consultas. `$LASTEXITCODE` = 2. `Get-Content` sigue mostrando `{roto` | Salida de la terminal | Cumple: el archivo no se sobrescribe |
 | Fallo de conexión y recuperación | Estado de prueba borrado; `docker compose stop`; ejecutar; `docker compose up -d --wait`; ejecutar de nuevo (2026-12-04) | `error` "Fallo de comunicación con n8n…"; al volver a levantar n8n, se reintenta | Con n8n apagado: `prueba_normal` en `error` "No se pudo leer la respuesta del Webhook: [WinError 10061]… denegó expresamente dicha conexión"; el programa siguió y mostró el resumen. Con n8n levantado: `prueba_normal` se reintentó y el motivo pasó a "HTTP 404" | Salida de la terminal | Cumple: fallo registrado y reintento automático en la ejecución siguiente |
@@ -98,6 +98,37 @@ Resultado: 5 de 5 con el estado esperado (013 a 017). Ejecución: `python proces
 
 **Observación técnica.** Durante la corrida apareció otro HTTP 500 puntual (consulta_016), igual que el de la consulta_001 en el paso 4. El procesador lo registró como `error` y lo resolvió en la ejecución siguiente con el reintento, sin intervención manual.
 
+## Cómo reproducir las pruebas
+
+Con n8n levantado y el workflow publicado (ver `README.md`):
+
+| Prueba | Comando o pasos | Qué se espera ver |
+|---|---|---|
+| Línea de base + casos propios (17) | `Remove-Item data\state.json` (si existe) y `python processor.py` | Resumen con las 17 consultas; estados según las tablas de arriba |
+| Persistencia | Ejecutar `python processor.py` otra vez | Todas `[omitida]` salvo las que quedaron en `error` |
+| Consulta vacía, estado corrupto, límite de reintentos | Usar `config_prueba.json` (`pruebas/inbox/`, `data/state_prueba.json`) y seguir los pasos de la tabla de Robustez | Los resultados de esa tabla |
+| Fallo de conexión y recuperación | Despublicar el workflow (o `docker compose stop`), `python processor.py config_demo.json`, volver a publicar (o levantar n8n), ejecutar de nuevo | Primero `error` (HTTP 404 o conexión); después reintento → resolved. Pasos detallados en `presentacion/README.md` |
+| Respuesta que incumple el contrato | En una terminal: `python pruebas/servidor_falso.py`. En otra: `python processor.py config_contrato.json` | `prueba_normal` → `error`: "Faltan campos obligatorios: category" |
+| Comparación de la mejora | Agregar la "Guía de categorías" al prompt, publicar, `python processor.py config_mejora.json` y comparar `data/state.json` con `data/state_mejora.json` | Las diferencias de la tabla de la mejora (pueden variar levemente: el modelo no es 100 % determinista) |
+
+Los archivos de `data/` son locales y no se suben al repositorio; los resultados relevantes quedan registrados en este documento.
+
 ## Limitaciones
 
-(Completar al final, distinguiendo problemas técnicos, respuestas no fundamentadas y derivaciones incorrectas.)
+**Problemas técnicos**
+- Hubo errores HTTP 500 puntuales de n8n (consulta_001 el 04/12 y consulta_016 el 11/12). No se identificó la causa; en los dos casos el reintento de la ejecución siguiente lo resolvió.
+- El sistema depende de internet y de los límites de la capa gratuita de Gemini. Si se supera el límite, las consultas quedan en `error` y se reintentan después.
+- n8n puede tardar varios minutos en arrancar: `docker compose up -d --wait` llegó a informar "unhealthy" aunque el contenedor quedó sano poco después.
+- Con el contenedor detenido (`docker compose stop`), en el ensayo del 2026-12-12 el procesador quedó esperando la conexión en lugar de fallar enseguida (el 2026-12-04 había fallado al instante con WinError 10061). Docker Desktop puede mantener el puerto abierto; el límite de espera de `call_n8n` es de 90 segundos. Para la demo se usa el workflow despublicado (HTTP 404 inmediato).
+- El nodo final del workflow convierte una respuesta inválida del modelo en `needs_review`; según la especificación debería llegar a Python como fallo técnico (`error`) para reintentarse. No se observó en las pruebas, pero es un desvío del diseño.
+
+**Respuestas no fundamentadas**
+- No se observaron: en las 17 consultas, ninguna respuesta incluyó datos que no estén en la documentación. Igual, el modelo puede equivocarse; por eso cada respuesta se revisó contra `knowledge_base.md`.
+
+**Derivaciones y clasificación**
+- No hubo derivaciones incorrectas: los 17 estados coincidieron con lo esperado.
+- La categoría puede variar en consultas con dos temas o sobre fechas (011 y 015 quedaron en `cursos` en lugar de `calendario`). La mejora que intentó corregirlo se descartó porque empeoró la 011.
+- El modelo no es totalmente determinista aunque la temperatura sea 0: al repetir, la categoría o el orden de las fuentes pueden cambiar.
+
+**Alcance**
+- El documento se envía completo porque es corto; con una base de conocimiento grande habría que dividirlo o buscar fragmentos.
