@@ -98,6 +98,19 @@ Resultado: 5 de 5 con el estado esperado (013 a 017). Ejecución: `python proces
 
 **Observación técnica.** Durante la corrida apareció otro HTTP 500 puntual (consulta_016), igual que el de la consulta_001 en el paso 4. El procesador lo registró como `error` y lo resolvió en la ejecución siguiente con el reintento, sin intervención manual.
 
+### Verificación desde una copia limpia (2026-12-12)
+
+Repositorio clonado en una carpeta nueva, `config.json` copiado del ejemplo y `python processor.py` con el n8n local (workflow publicado). Sin estado previo, se procesaron las 17 consultas:
+
+| Resultado | Detalle |
+|---|---|
+| Resumen | 9 resolved, 8 needs_review, 0 error, 0 omitidas |
+| Estados | 17/17 iguales a la línea de base y a los casos propios |
+| Diferencias de categoría | consulta_002 → `calendario` (antes `horarios`; ambas razonables: la pregunta es por días y horas de un grupo con fecha). La 015 volvió a quedar en `cursos` |
+| Motivos de derivación | Coherentes con la documentación: 009 y 010 explican qué parte falta; 011 cita que no hay información (no afirma que no habrá cursos); 012 y 015 nombran los tres cursos; 014 fuera de alcance; 016 la modalidad sí figura y el costo no; 017 gestión manual |
+
+Conclusión: la entrega es reproducible desde GitHub y los resultados se mantienen en una ejecución nueva, con la variación de categoría ya documentada.
+
 ## Cómo reproducir las pruebas
 
 Con n8n levantado y el workflow publicado (ver `README.md`):
