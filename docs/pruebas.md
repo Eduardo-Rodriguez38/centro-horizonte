@@ -161,6 +161,8 @@ Workflow: `workflow.json` (Basic LLM Chain + Google Gemini Chat Model `gemini-3.
 
 **Demo ensayada con este workflow (`config_demo.json`):** `demo_resuelta` → resolved (institucion); `demo_derivada` → needs_review; con el workflow despublicado, `demo_fallo2` → error HTTP 404; al volver a publicar, reintento → resolved. Las finalizadas se omitieron en cada ejecución.
 
+**Verificación desde una copia limpia con el workflow final (2026-12-14):** `git clone` del repositorio (commit `6ca38ac`) en `C:\proyectos\copia_limpia2`, `Copy-Item config.example.json config.json` y `python processor.py` con el n8n local y este workflow publicado. Resultado: 10 resolved, 7 needs_review, 0 error. Mismos estados que en la carpeta de trabajo (12/12 públicas; la 016 vuelve a quedar `resolved`). Única diferencia: la consulta_002 salió con categoría `horarios` (antes `calendario`), la variación de categoría ya documentada.
+
 **Decisión:** decisión del equipo de usar como principal la versión de Juan (v2), después de que le agregó un Structured Output Parser; con ella las 12 consultas públicas dan el estado esperado. La diferencia con la versión HTTP Request (consulta propia 016) queda registrada como limitación.
 
 ## Cómo reproducir las pruebas
