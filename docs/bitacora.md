@@ -27,7 +27,7 @@
 | Procesador Python (`processor.py`) | Eduardo | |
 | Workflow n8n y prompt de Gemini | Juan | Eduardo (ajustes para Docker) |
 | Integración y pruebas (`docs/pruebas.md`) | Eduardo | |
-| Documentación (diseño, README, bitácora) | Eduardo | Juan (notas del workflow en `docs/diseno.md`) |
+| Documentación (diseño, README, bitácora) | Eduardo | Juan (notas del workflow en `docs/diseno.md` y revisión escrita de su variante del workflow) |
 | Presentación y defensa | Todos | |
 
 ## Registro
@@ -58,14 +58,35 @@
 | 2026-12-12 | Eduardo | Revisión de la presentación que circuló en el grupo (autor no identificado): no mencionaba Python, Gemini ni los resultados de las pruebas, e incluía afirmaciones sin respaldo ("100 %", "sin margen de error"). Se decidió hacer una presentación nueva basada en las pruebas. | — |
 | 2026-12-12 | Eduardo | Ensayo completo de la demo con `config_demo.json`: `demo_resuelta` → resolved (institucion); `demo_derivada` → needs_review; con el workflow despublicado, `demo_fallo` → error HTTP 404; al volver a publicar, reintento → resolved. Las finalizadas se omitieron en cada ejecución. | n8n arrancó "unhealthy" con "Last session crashed" y "Database ping failed": tardó unos 4 minutos en quedar healthy y un poco más en mostrar el editor ("Cannot GET /"). Al probar el fallo con `docker compose stop`, el procesador quedó esperando la conexión (Docker mantiene el puerto); se cortó con Ctrl+C y se cambió la demo a despublicar el workflow, que da HTTP 404 al instante. |
 | 2026-12-12 | Eduardo | Verificación desde una copia limpia: `git clone` del repositorio en `C:\proyectos\copia_limpia`, `Copy-Item config.example.json config.json` y `python processor.py` contra el n8n local con el workflow publicado. Resultado: 9 resolved, 8 needs_review, 0 error (17/17 con el estado esperado). Revisión de secretos con `git grep` ("AIza", "apikey", "x-goog-api-key"): solo menciones en documentación y en `.gitignore`, ninguna clave. | La importación del workflow y la creación de la credencial (pasos 3 a 7 del README) se habían comprobado el 2026-12-04; no se repitieron con una instancia nueva de n8n. |
+| 2026-12-13 | Eduardo | Práctica de la demo con consultas propias en `demo/inbox` (identificador nuevo para cada prueba, como pide la especificación): `p_costo` → resolved (cursos); `pregunta_cuotas` y `p_cuotas` (mismo texto, dos identificadores) → needs_review con el mismo motivo; `p_fallo` con el workflow despublicado → error HTTP 404 y, al volver a publicar, reintento → resolved. Un texto sin sentido se derivó sin inventar respuesta. Se borraron los archivos de práctica y el estado de la demo. | n8n volvió a arrancar lento: "Database connection timed out" (luego "recovered") y "Task runner connection attempt failed… grant token TTL 30s". El runner ejecuta los nodos Code: es una **hipótesis** para los HTTP 500 puntuales (no comprobada). |
+| 2026-12-13 | Juan | Compartió una variante del workflow con Basic LLM Chain + Google Gemini Chat Model (mismo prompt y validador), junto con una revisión de esa variante. Se guardó en `alternativas/workflow_llm_chain.json`. | — |
+| 2026-12-13 | Eduardo y Juan | Comparación de alternativas (coordinada por WhatsApp; Juan probó sus versiones en paralelo en su n8n, Eduardo registró las ejecuciones en su PC): la variante se importó como workflow aparte (`/webhook/consultas-llm`, credencial local, `gemini-3.5-flash-lite`, temperatura 0) y se ejecutaron las 17 consultas con `config_llm.json`. Estados correctos: HTTP Request 17/17, LLM Chain 15/17 (011 y 016 marcadas resolved cuando la política exige derivar). **Decisión: se mantiene HTTP Request.** Detalle en `docs/pruebas.md`. | HTTP 500 puntual en la consulta_017 de la variante, recuperado con el reintento. La revisión recibida describía la variante, no el workflow de la entrega: varias observaciones (temperatura y modelo sin fijar, generationConfig ignorado) no aplicaban a la versión con HTTP Request. |
+| 2026-12-13 | Juan | Segunda versión de su variante: agregó un **Structured Output Parser** (esquema JSON con los seis campos del contrato) y ajustó el validador final para leer la salida del parser (`output`). | — |
+| 2026-12-13 | Equipo | **Cambio de workflow principal:** el equipo decide usar la versión de Juan con Structured Output Parser (v2), porque con ella las 12 consultas públicas dan el estado esperado. La versión con HTTP Request pasa a `alternativas/workflow_http_request.json`. | — |
+| 2026-12-13 | Eduardo y Juan | Integración y prueba de la v2 (Juan la probó en su n8n; Eduardo la integró y ejecutó las pruebas registradas en su PC): se importó en un workflow nuevo, con modelo `gemini-3.5-flash-lite`, temperatura 0 y credencial local en el nodo Google Gemini Chat Model y ruta `/consultas`; se despublicó el workflow anterior y se exportó como `workflow.json`. Pruebas: 17 consultas desde cero → 12/12 públicas, 4/5 propias (016 resolved cuando debería derivarse), 16/17 en total. Demo ensayada: resuelta, derivada, fallo HTTP 404 y recuperación. | El primer intento de importación se hizo dentro del workflow anterior y quedaron dos flujos en la misma pantalla; se descartó sin guardar y se importó en un workflow vacío. Una prueba inicial respondió el workflow anterior porque seguía publicado: se verificó en la pestaña Ejecuciones. |
+
+## Próximos pasos
+
+Mejoras identificadas que no se implementaron por tiempo. Cada una indica cómo verificarla.
+
+| Próximo paso | Cómo se verificaría |
+|---|---|
+| Que el último nodo Code del workflow devuelva un error HTTP (en lugar de `needs_review`) cuando el modelo responde algo inválido, para que Python lo registre como `error` y lo reintente | Simular una respuesta inválida del modelo y comprobar que la consulta queda en `error` y se reintenta en la ejecución siguiente |
+| Investigar los HTTP 500 puntuales: revisar `docker compose logs n8n` en el momento del fallo y probar a subir `N8N_RUNNERS_GRANT_TOKEN_TTL` | Repetir las 17 consultas varias veces tras un arranque en frío y contar los 500 antes y después |
+| Segunda versión de la mejora de categorías: aclarar en el prompt que `fuera_de_alcance` se usa solo si el tema no aparece en la documentación | Repetir las 17 consultas y comparar con la línea de base, como en la tarea 5 |
+| Reducir el tiempo de espera cuando n8n está detenido (hoy hasta 90 s) | `docker compose stop` y medir cuánto tarda el procesador en registrar el `error` |
+| Que el validador final fuerce `needs_review` cuando llegue `resolved` con categoría `fuera_de_alcance` (observación de la revisión de la variante de Juan) | Simular esa combinación y comprobar que la consulta se deriva |
+| Que el workflow final derive la consulta 016 (multipregunta con una parte sin respuesta): reforzar en el prompt la regla de derivar todo o validarla en el nodo final | Repetir las 17 consultas y comprobar 17/17 |
+| Confirmar con Juan si usó IA para el workflow y completar la tabla de uso de IA | Fila actualizada en esta bitácora |
+| Preparar la defensa con todo el equipo y acordar el reparto de la exposición | Ensayo de la demo y de las preguntas con los tres integrantes |
 
 ## Contribuciones finales
 
 Registro honesto según lo que consta en este documento y en el historial de commits del repositorio.
 
-- **Eduardo**: análisis previo y diseño (`docs/diseno.md`), procesador (`processor.py`), creación del repositorio, integración del workflow con Docker (ruta, credencial, Send Body), todas las pruebas (línea de base, integración, casos propios, robustez, contrato y comparación de la mejora) y su registro, README, bitácora y presentación.
-- **Juan**: workflow de n8n y prompt de Gemini (`workflow.json`, commit `d9cea36`) y notas de decisiones del workflow en `docs/diseno.md`.
-- **Fabricio**: hasta el 2026-12-12 no hay aportes registrados en la bitácora ni en el repositorio. Participará en la defensa.
+- **Eduardo**: análisis previo y diseño (`docs/diseno.md`), procesador (`processor.py`), creación del repositorio, integración del workflow con Docker (ruta, credencial, Send Body), todas las pruebas (línea de base, integración, casos propios, robustez, contrato, comparación de la mejora y comparación de alternativas del workflow) y su registro, integración de la versión final de Juan en n8n, README, bitácora y presentación.
+- **Juan**: workflow de n8n y prompt de Gemini, y notas de decisiones del workflow en `docs/diseno.md` (commits del 2026-12-04: `9efadc0` subida del workflow, `9ff5cf9` renombrado a `workflow.json`, `d9cea36` notas en el diseño). El 2026-12-13 aportó una variante con Basic LLM Chain y luego una segunda versión con Structured Output Parser, que probó en su n8n en paralelo a las pruebas del equipo y que pasó a ser el **workflow principal** (`workflow.json`; versiones previas en `alternativas/`).
+- **Fabricio**: hasta el 2026-12-13 no hay aportes registrados en la bitácora ni en el repositorio. Participará en la defensa.
 
 Coordinación: grupo de WhatsApp; el código se compartió por GitHub (`Eduardo-Rodriguez38/centro-horizonte`).
 
@@ -79,5 +100,6 @@ Coordinación: grupo de WhatsApp; el código se compartió por GitHub (`Eduardo-
 | 2026-12-11 | Claude | Propuesta de los 4 casos propios, del servidor falso (`pruebas/servidor_falso.py`) y del cambio de prompt de la mejora; comparación de los estados antes/después | Los esperados se contrastaron con `knowledge_base.md` antes de ejecutar. La comparación se hizo sobre los archivos de estado reales. La mejora se **descartó** por la evidencia. |
 | 2026-12-11 / 12 | Claude | Videos explicativos de cada tarea y material de práctica para la defensa (preguntas y respuestas) | Uso de estudio; el contenido se revisó contra el código, el workflow y las pruebas. |
 | 2026-12-12 | Claude | Borrador del README final, limitaciones, presentación y actualización de esta bitácora | Revisado por Eduardo; el procesador se ejecutó desde una copia limpia del repositorio (17/17) y el ensayo de la demo cumplió lo esperado. |
+| 2026-12-13 | Claude | Comparación de las versiones del workflow con las 17 consultas, preparación de la v2 de Juan para el n8n local (modelo, temperatura, credencial) y actualización de la documentación | Los resultados salen de los archivos de estado reales; los cambios del workflow se probaron en n8n antes de exportarlo. |
 | — | n8n Assistant | No se usó: el workflow se construyó sin el asistente de n8n | — |
-| — | (Juan) | Juan debe indicar si usó IA para el workflow o el prompt | Pendiente de confirmar con Juan |
+| — | Juan | Uso de IA en el workflow: a confirmar por Juan | — |

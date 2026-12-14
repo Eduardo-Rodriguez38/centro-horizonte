@@ -22,7 +22,7 @@ inbox/*.txt ─► Python ─► n8n ─► Gemini ─► n8n ─► Python ─�
 | Pieza | Responsabilidad |
 |---|---|
 | `processor.py` | Lee el inbox, envía, valida el contrato, guarda el estado y reintenta los errores |
-| n8n (Docker) | Recibe la consulta, lee `knowledge_base.md` completo, arma el prompt y llama a Gemini |
+| n8n (Docker) | Recibe la consulta, lee `knowledge_base.md` completo, arma el prompt y llama a Gemini con un Basic LLM Chain y un Structured Output Parser |
 | Gemini | Decide la categoría, el estado y la respuesta, solo con la documentación |
 
 **Python organiza el trabajo; n8n con Gemini decide la respuesta.**
@@ -42,7 +42,9 @@ inbox/*.txt ─► Python ─► n8n ─► Gemini ─► n8n ─► Python ─�
 | Decisión | Por qué |
 |---|---|
 | Documento completo en el prompt | Es corto: Gemini ve las 5 secciones y no se pierde contexto |
-| HTTP Request con `temperature: 0` y salida JSON | Respuestas estables y en el formato del contrato |
+| Modelo fijado y temperatura 0 en el nodo de Gemini | Respuestas estables y repetibles |
+| Structured Output Parser con el esquema del contrato | La respuesta siempre tiene los seis campos; si no, es un `error` que Python reintenta |
+| Tres versiones del workflow comparadas con las 17 consultas | Decidir con datos (ver diapositiva 6) |
 | Clave en una credencial de n8n | Nunca queda en el código ni en GitHub |
 | La consulta es un dato no confiable | Protege contra órdenes escondidas (inyección de prompt) |
 | Varias preguntas con una sin respuesta → se deriva todo | No dar respuestas a medias |
@@ -54,28 +56,33 @@ inbox/*.txt ─► Python ─► n8n ─► Gemini ─► n8n ─► Python ─�
 
 | Prueba | Resultado |
 |---|---|
-| 12 consultas del curso | **12/12** con el estado esperado; ninguna con datos inventados |
-| 5 casos propios (013–017) | **5/5**: negación explícita, fuera de alcance, ambigua, multipregunta y gestión humana |
-| Persistencia | 2ª ejecución: 11 omitidas; solo se reintentó la que había fallado |
+| 12 consultas del curso (workflow final) | **12/12** con el estado esperado; ninguna con datos inventados |
+| 5 casos propios (013–017) | **4/5** con el workflow final (la 016 se resuelve cuando debería derivarse); 5/5 con la versión HTTP Request |
+| Persistencia | 2ª ejecución: las finalizadas se omiten; solo se reintenta la que falló |
 | Robustez | Webhook 404, consulta vacía, estado corrupto, n8n apagado, límite de reintentos: todo correcto |
 | Contrato | Una respuesta sin `category` quedó en `error` con el motivo exacto |
 
 Esperados escritos **antes** de ejecutar. Detalle en [`docs/pruebas.md`](../docs/pruebas.md).
 
-## 6. Una mejora evaluada (y descartada)
+## 6. Decidir con datos: versiones del workflow y una mejora
 
-- **Problema:** la 011 y la 015 (preguntas sobre fechas) quedaban en `cursos` en lugar de `calendario`.
-- **Cambio:** una "Guía de categorías" en el prompt.
-- **Medición:** las 17 consultas, antes y después, con archivos de estado separados.
-- **Resultado:** los estados siguieron 17/17; la 015 mejoró, pero la **011 empeoró** (pasó a `fuera_de_alcance` sin fuentes).
-- **Decisión:** se descartó y se volvió al prompt original. Una mejora se mide, no se supone.
+| Versión del workflow | Estados correctos (17) |
+|---|---|
+| HTTP Request (hasta el 12/12) | 17/17 |
+| Basic LLM Chain sin parser (Juan, v1) | 15/17 (fallan la 011, pública, y la 016) |
+| **Basic LLM Chain + Structured Output Parser (Juan, v2) — final** | **16/17** (12/12 públicas; falla la 016) |
+
+Se eligió la v2 por integrar el trabajo de Juan: después de que le agregó un Structured Output Parser; con ella las 12 consultas públicas dan el estado esperado.
+
+**Mejora de prompt (tarea 5):** una "Guía de categorías" arregló la 015 pero empeoró la 011 → **se descartó**. Una mejora se mide, no se supone.
 
 ## 7. Limitaciones
 
 - Errores HTTP 500 puntuales en n8n, resueltos por el reintento.
 - Depende de internet y de la capa gratuita de Gemini.
-- La categoría puede variar en consultas con dos temas (el estado fue siempre correcto).
-- El último nodo del workflow convierte un fallo del modelo en `needs_review`; debería ser `error`.
+- La consulta propia 016 (dos preguntas, una sin respuesta) se resuelve en lugar de derivarse.
+- La categoría puede variar en consultas con dos temas.
+- Si el modelo devuelve una categoría o un estado no válidos, el último nodo lo convierte en `needs_review`; debería ser `error`.
 - Con una base de conocimiento grande habría que dividir el documento.
 
 ## 8. Lo que aprendimos
@@ -150,12 +157,6 @@ Ensayado el 2026-12-12: los cuatro resultados esperados se cumplieron.
 
 Si Gemini o n8n fallan en vivo, mostrar los resultados ya registrados en [`docs/pruebas.md`](../docs/pruebas.md) (línea de base, casos propios y la prueba de "fallo de conexión y recuperación") y explicar qué pasó: un fallo bien explicado también es parte de la demostración.
 
-## Reparto sugerido de la exposición
+## Reparto de la exposición
 
-| Parte | Quién |
-|---|---|
-| Diapositivas 1 y 2: problema y solución | Fabricio |
-| Diapositivas 3 y 4: contrato, estados, prompt y workflow | Juan |
-| Diapositivas 5 a 7: pruebas, mejora y limitaciones | Eduardo |
-| Demostración | Eduardo (ejecuta) y Juan (muestra n8n) |
-| Preguntas | Los tres: todos deben poder explicar el código, el workflow, el uso de Gemini y las decisiones |
+El reparto se define entre los integrantes antes de la defensa. Todos deben poder explicar el código, el workflow, el uso de Gemini y las decisiones del equipo.

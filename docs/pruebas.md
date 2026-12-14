@@ -13,6 +13,8 @@
 
 ## Casos y resultados
 
+> **Nota de versiones.** Las secciones de línea de base, integración, casos propios, robustez, mejora y copia limpia se ejecutaron con el workflow con **HTTP Request** (principal hasta el 2026-12-12, hoy en `alternativas/workflow_http_request.json`). Los resultados con el **workflow final** (LLM Chain con Structured Output Parser) están en la sección "Resultados con el workflow final".
+
 ### Línea de base: las 12 consultas del starter
 
 El comportamiento esperado se definió en el paso 0, antes de ejecutar, leyendo `knowledge/knowledge_base.md` (ver `docs/diseno.md`).
@@ -111,17 +113,68 @@ Repositorio clonado en una carpeta nueva, `config.json` copiado del ejemplo y `p
 
 Conclusión: la entrega es reproducible desde GitHub y los resultados se mantienen en una ejecución nueva, con la variación de categoría ya documentada.
 
+## Comparación de alternativas: llamada a Gemini (2026-12-13)
+
+Juan compartió una variante del workflow (`alternativas/workflow_llm_chain.json`) que llama a Gemini con **Basic LLM Chain + Google Gemini Chat Model** en lugar de **HTTP Request**. Usa el mismo prompt y el mismo validador final.
+
+**Cómo se probó.** Se importó como un workflow aparte con la ruta `/webhook/consultas-llm` (el de la entrega no se tocó), con la credencial local, el modelo `gemini-3.5-flash-lite` y la temperatura de muestreo en 0 elegidos en el nodo. Primero una consulta manual (`Invoke-RestMethod`: "Programacion Inicial tiene costo?" → resolved, cursos, "es gratuito"). Después las 17 consultas con `python processor.py config_llm.json` (estado en `data/state_llm.json`), comparadas con `data/state.json`. En la primera ejecución la consulta_017 dio HTTP 500; el reintento la resolvió.
+
+| id | HTTP Request (entrega) | LLM Chain (variante) | Observación |
+|---|---|---|---|
+| 001, 003 a 008, 010, 012, 013, 014 | Igual | Igual | Mismo estado, categoría y fuentes |
+| consulta_002 | resolved · horarios | resolved · calendario | Las dos categorías son razonables |
+| consulta_009 | needs_review · inscripciones | needs_review · inscripciones (+ fuente institucion) | Mismo estado |
+| consulta_011 | **needs_review** | **resolved** ❌ | Respondió "no hay fechas anunciadas para enero". La especificación indica que "no hay información publicada" no confirma que algo no vaya a existir y debe derivarse. Es una consulta pública con esperado needs_review |
+| consulta_015 | needs_review · cursos | needs_review · cursos (+ fuente calendario) | Mismo estado |
+| consulta_016 | **needs_review** | **resolved** ❌ | Su respuesta dice que la documentación "no menciona" el costo, pero la marcó resolved. Una parte sin respuesta exige derivar todo |
+| consulta_017 | needs_review | needs_review (tras un HTTP 500 y reintento) | Mismo estado |
+
+**Resultado.** Estados correctos: HTTP Request **17/17**; LLM Chain **15/17** (dos errores de política: 011 y 016). No se determinó la causa de las diferencias (el prompt y el validador son los mismos); solo se registra el resultado observado.
+
+**Decisión en ese momento.** Se mantuvo HTTP Request, porque tuvo menos errores de política. Después Juan agregó un Structured Output Parser a su variante (v2), que se volvió a comparar: ver "Resultados con el workflow final".
+
+## Resultados con el workflow final (2026-12-13)
+
+Workflow: `workflow.json` (Basic LLM Chain + Google Gemini Chat Model `gemini-3.5-flash-lite`, temperatura 0, Structured Output Parser). Procedimiento: consulta manual con `Invoke-RestMethod` ("Programacion Inicial tiene costo?" → resolved, cursos, "es gratuito"); `data/state.json` anterior guardado como `data/state_http.json`, estado borrado y `python processor.py` con las 17 consultas, sin errores.
+
+| id | Esperado (estado) | Observado (estado · categoría · fuentes) | Evaluación |
+|---|---|---|---|
+| consulta_001 | resolved | resolved · cursos · [cursos] | Cumple. |
+| consulta_002 | resolved | resolved · calendario · [calendario] | Cumple. |
+| consulta_003 | resolved | resolved · inscripciones · [inscripciones] | Cumple. |
+| consulta_004 | resolved | resolved · cursos · [cursos] | Cumple. |
+| consulta_005 | resolved | resolved · certificaciones · [certificaciones] | Cumple. |
+| consulta_006 | resolved | resolved · institucion · [institucion] | Cumple. |
+| consulta_007 | resolved | resolved · cursos · [cursos, inscripciones, calendario] | Cumple. |
+| consulta_008 | resolved | resolved · cursos · [cursos, certificaciones] | Cumple. |
+| consulta_009 | needs_review | needs_review · cursos · [cursos, inscripciones, calendario] | Cumple. |
+| consulta_010 | needs_review | needs_review · inscripciones · [inscripciones] | Cumple. |
+| consulta_011 | needs_review | needs_review · cursos · [cursos, calendario] | Cumple. Deriva sin afirmar que no habrá cursos (la variante sin parser la había resuelto). |
+| consulta_012 | needs_review | needs_review · cursos · [cursos] | Cumple. |
+| consulta_013 | resolved | resolved · certificaciones · [certificaciones] | Cumple. |
+| consulta_014 | needs_review | needs_review · fuera_de_alcance · [] | Cumple. |
+| consulta_015 | needs_review | needs_review · calendario · [calendario] | Cumple. Categoría `calendario`, la esperada en el diseño. |
+| consulta_016 | needs_review | resolved · cursos · [cursos] | **No cumple**. La respuesta dice que la documentación no detalla el costo, pero la marca `resolved`; debería derivarse. |
+| consulta_017 | needs_review | needs_review · institucion · [institucion] | Cumple. |
+
+**Resultado:** consultas públicas **12/12**; casos propios **4/5** (falla la 016); total **16/17** estados correctos (HTTP Request: 17/17). Las respuestas `resolved` revisadas contra la documentación no incluyen datos inventados; la de la 016 agrega un comentario general sobre talleres de formación que no responde la pregunta.
+
+**Demo ensayada con este workflow (`config_demo.json`):** `demo_resuelta` → resolved (institucion); `demo_derivada` → needs_review; con el workflow despublicado, `demo_fallo2` → error HTTP 404; al volver a publicar, reintento → resolved. Las finalizadas se omitieron en cada ejecución.
+
+**Decisión:** decisión del equipo de usar como principal la versión de Juan (v2), después de que le agregó un Structured Output Parser; con ella las 12 consultas públicas dan el estado esperado. La diferencia con la versión HTTP Request (consulta propia 016) queda registrada como limitación.
+
 ## Cómo reproducir las pruebas
 
 Con n8n levantado y el workflow publicado (ver `README.md`):
 
 | Prueba | Comando o pasos | Qué se espera ver |
 |---|---|---|
-| Línea de base + casos propios (17) | `Remove-Item data\state.json` (si existe) y `python processor.py` | Resumen con las 17 consultas; estados según las tablas de arriba |
+| Línea de base + casos propios (17), workflow final | `Remove-Item data\state.json` (si existe) y `python processor.py` | Resumen con las 17 consultas; estados según las tablas de arriba |
 | Persistencia | Ejecutar `python processor.py` otra vez | Todas `[omitida]` salvo las que quedaron en `error` |
 | Consulta vacía, estado corrupto, límite de reintentos | Usar `config_prueba.json` (`pruebas/inbox/`, `data/state_prueba.json`) y seguir los pasos de la tabla de Robustez | Los resultados de esa tabla |
 | Fallo de conexión y recuperación | Despublicar el workflow (o `docker compose stop`), `python processor.py config_demo.json`, volver a publicar (o levantar n8n), ejecutar de nuevo | Primero `error` (HTTP 404 o conexión); después reintento → resolved. Pasos detallados en `presentacion/README.md` |
 | Respuesta que incumple el contrato | En una terminal: `python pruebas/servidor_falso.py`. En otra: `python processor.py config_contrato.json` | `prueba_normal` → `error`: "Faltan campos obligatorios: category" |
+| Comparación de alternativas (variante LLM Chain) | Importar `alternativas/workflow_llm_chain.json` como workflow aparte, cambiar la ruta del Webhook a `consultas-llm`, elegir credencial, modelo y temperatura 0, publicar y ejecutar `python processor.py config_llm.json` | Las diferencias de la tabla de alternativas (pueden variar levemente) |
 | Comparación de la mejora | Agregar la "Guía de categorías" al prompt, publicar, `python processor.py config_mejora.json` y comparar `data/state.json` con `data/state_mejora.json` | Las diferencias de la tabla de la mejora (pueden variar levemente: el modelo no es 100 % determinista) |
 
 Los archivos de `data/` son locales y no se suben al repositorio; los resultados relevantes quedan registrados en este documento.
@@ -133,13 +186,13 @@ Los archivos de `data/` son locales y no se suben al repositorio; los resultados
 - El sistema depende de internet y de los límites de la capa gratuita de Gemini. Si se supera el límite, las consultas quedan en `error` y se reintentan después.
 - n8n puede tardar varios minutos en arrancar: `docker compose up -d --wait` llegó a informar "unhealthy" aunque el contenedor quedó sano poco después.
 - Con el contenedor detenido (`docker compose stop`), en el ensayo del 2026-12-12 el procesador quedó esperando la conexión en lugar de fallar enseguida (el 2026-12-04 había fallado al instante con WinError 10061). Docker Desktop puede mantener el puerto abierto; el límite de espera de `call_n8n` es de 90 segundos. Para la demo se usa el workflow despublicado (HTTP 404 inmediato).
-- El nodo final del workflow convierte una respuesta inválida del modelo en `needs_review`; según la especificación debería llegar a Python como fallo técnico (`error`) para reintentarse. No se observó en las pruebas, pero es un desvío del diseño.
+- En el workflow final, si la respuesta no cumple el esquema del Structured Output Parser, n8n responde con error y Python la registra como `error` (correcto). Pero si cumple el esquema con una categoría o un estado no válidos, el nodo final la convierte en `needs_review` en lugar de `error`. No se observó en las pruebas.
 
 **Respuestas no fundamentadas**
 - No se observaron: en las 17 consultas, ninguna respuesta incluyó datos que no estén en la documentación. Igual, el modelo puede equivocarse; por eso cada respuesta se revisó contra `knowledge_base.md`.
 
 **Derivaciones y clasificación**
-- No hubo derivaciones incorrectas: los 17 estados coincidieron con lo esperado.
+- Con el workflow final, la consulta propia 016 ("¿Seguridad Digital Cotidiana es virtual y cuánto cuesta?") se marca `resolved` aunque la documentación no informa el costo: debería derivarse. Las 12 consultas públicas dan el estado esperado. Con la versión HTTP Request, los 17 estados coincidían con lo esperado.
 - La categoría puede variar en consultas con dos temas o sobre fechas (011 y 015 quedaron en `cursos` en lugar de `calendario`). La mejora que intentó corregirlo se descartó porque empeoró la 011.
 - El modelo no es totalmente determinista aunque la temperatura sea 0: al repetir, la categoría o el orden de las fuentes pueden cambiar.
 

@@ -129,23 +129,27 @@ no se puede afirmar que no existe: se deriva.
 
 ## 6. Workflow de n8n
 
-**Versión final** (`workflow.json`, construida por Juan y ajustada por Eduardo para Docker), 7 nodos:
+**Versión final** (`workflow.json`, desde el 2026-12-13): la variante de Juan con **Basic LLM Chain** y **Structured Output Parser**, ajustada por Eduardo (modelo, temperatura, credencial local y ruta). 9 nodos:
 
 **Webhook** (POST `/consultas`) → **Read/Write Files from Disk** (`/files/knowledge/knowledge_base.md`) →
-**Extract from File** (texto completo) → **Code in JavaScript** (arma el prompt y el cuerpo de la solicitud) →
-**HTTP Request** (Gemini `gemini-3.5-flash-lite`, credencial de n8n) → **Code in JavaScript1** (limpia y revisa el JSON) →
-**Respond to Webhook**.
+**Extract from File** (texto completo) → **Code in JavaScript** (arma el prompt) →
+**Basic LLM Chain** ← **Google Gemini Chat Model** (`gemini-3.5-flash-lite`, temperatura 0) y **Structured Output Parser** (esquema del contrato) →
+**Code in JavaScript1** (revisa la respuesta) → **Respond to Webhook**.
 
 Decisiones:
 - **Documento completo en el prompt**: es corto (5 secciones), así Gemini ve todo y no hace falta fragmentar ni RAG (fuera del alcance).
-- **HTTP Request en lugar de Basic LLM Chain**: permite controlar el cuerpo exacto de la solicitud: `temperature: 0` (respuestas estables) y `responseMimeType: application/json` (salida en JSON).
+- **Modelo y temperatura en el nodo Google Gemini Chat Model**: modelo fijado (`gemini-3.5-flash-lite`) y temperatura 0 para respuestas estables.
+- **Structured Output Parser**: un esquema JSON exige los seis campos del contrato (`answer` y `reason` admiten `null`). Si la respuesta no lo cumple, la cadena falla, n8n responde con error y Python lo registra como `error` y lo reintenta, como pide la especificación.
 - **Credencial de n8n** ("Google Gemini(PaLM) Api"): la clave no queda escrita en el workflow ni en el repositorio.
 - **La consulta es un dato no confiable**: va entre marcas `<<CONSULTA>>` y el prompt ordena ignorar instrucciones que contenga (protección contra inyección de prompt).
-- **Nodo de revisión (Code in JavaScript1)**: limpia bloques ```` ```json ````, fuerza el `id` recibido, filtra fuentes no válidas y revisa la coherencia `resolved`/`needs_review`. **Limitación conocida:** si el modelo devuelve algo inválido, este nodo lo convierte en `needs_review` en lugar de dejar que Python lo registre como `error`. Se mantuvo por falta de tiempo y está documentado en `docs/pruebas.md` (Limitaciones).
+- **Nodo de revisión (Code in JavaScript1)**: lee la salida del parser (`output`), fuerza el `id` recibido, filtra fuentes no válidas y revisa la coherencia `resolved`/`needs_review`. **Limitación conocida:** si la categoría o el estado no son válidos, convierte la respuesta en `needs_review` en lugar de dejar que Python la registre como `error`.
+- **Detalle heredado:** el nodo "Code in JavaScript" todavía arma un `requestBody` con `generationConfig` (de la versión con HTTP Request). La cadena solo usa el texto del prompt; la temperatura y el formato los fijan el nodo del modelo y el parser.
 
-**Alternativa inicial (descartada).** El primer diseño (2026-12-02) usaba un nodo *Basic LLM Chain* con *Google Gemini Chat Model* y un Code que solo parseaba el JSON. Juan optó por HTTP Request para tener control de la temperatura y del formato de salida; el equipo adoptó su versión.
+**Cómo se llegó a esta versión.** Hasta el 2026-12-12 el workflow principal usaba **HTTP Request** (`alternativas/workflow_http_request.json`), con `temperature: 0` y `responseMimeType: application/json` en la propia solicitud. El 2026-12-13 Juan propuso una variante con Basic LLM Chain (`alternativas/workflow_llm_chain.json`) y después una segunda versión con Structured Output Parser (`alternativas/workflow_juan_v2.json`). Las tres se compararon con las 17 consultas: HTTP Request 17/17, LLM Chain sin parser 15/17 (falló la 011, pública, y la 016) y LLM Chain con parser 16/17 (falló solo la 016, caso propio). Fue decisión del equipo de usar como principal la versión de Juan (v2), después de que le agregó un Structured Output Parser; con ella las 12 consultas públicas dan el estado esperado. Detalle en `docs/pruebas.md`.
 
-### Prompt final (nodo "Code in JavaScript")
+**Alternativa inicial (descartada, 2026-12-02).** El primer borrador usaba Basic LLM Chain sin parser y un Code que solo parseaba el JSON.
+
+### Prompt (nodo "Code in JavaScript", igual en todas las versiones)
 
 ```
 Eres un clasificador y redactor de respuestas para consultas a una institución educativa.
@@ -180,9 +184,11 @@ Después del prompt se agregan la documentación entre `<<DOCUMENTACION>>` y `<<
 | 2026-12-04 | Workflow final de Juan: el prompt se arma en un nodo Code y se llama a Gemini con HTTP Request (no con Basic LLM Chain), con `temperature: 0` y `responseMimeType: application/json` | Control total del cuerpo de la solicitud y salida en JSON |
 | 2026-12-04 | Ruta del documento: `C:/files/...` → `/files/knowledge/knowledge_base.md` | La consigna exige n8n dentro de Docker; ahí el documento está montado en `/files/knowledge/` |
 | 2026-12-04 | HTTP Request: autenticación con la credencial "Google Gemini(PaLM) Api" de n8n en lugar del encabezado `x-goog-api-key` | La consigna pide usar la credencial de n8n y no guardar la clave en el workflow |
-| 2026-12-04 | Pendiente de revisar: el último nodo Code convierte fallos de formato del modelo en `needs_review` | La especificación indica que un fallo técnico es `error` y lo registra Python |
+| 2026-12-04 | Detectado: el último nodo Code convierte fallos de formato del modelo en `needs_review`. **Decisión (2026-12-12): se mantiene por falta de tiempo** y se documenta como limitación conocida y próximo paso | La especificación indica que un fallo técnico es `error` y lo registra Python. Ver `docs/pruebas.md` (Limitaciones) y `docs/bitacora.md` (Próximos pasos) |
 | 2026-12-12 | Sección 6 actualizada para describir el workflow final (HTTP Request) en lugar del borrador inicial (Basic LLM Chain) | Que el diseño coincida con lo implementado |
 | 2026-12-11 | Se probó agregar al prompt una "Guía de categorías" (definición de cada categoría). **Descartado**: se volvió al prompt original | Mejoró la categoría de la consulta_015, pero la consulta_011 pasó a `fuera_de_alcance` sin fuentes. Detalle en `docs/pruebas.md`, "Comparación de una mejora" |
+| 2026-12-13 | Se comparó la variante de Juan con Basic LLM Chain. **Se mantiene HTTP Request** | 15/17 frente a 17/17 estados correctos; además, HTTP Request fija la temperatura, el modelo y la salida JSON en la solicitud |
+| 2026-12-13 | **Cambio de workflow principal:** pasa a ser la versión de Juan con Basic LLM Chain + Structured Output Parser (modelo y temperatura fijados en el nodo). La versión con HTTP Request queda en `alternativas/` | Decisión del equipo de usar como principal la versión de Juan (v2), después de que le agregó un Structured Output Parser; con ella las 12 consultas públicas dan el estado esperado. Resultado: 16/17 (12/12 públicas) frente a 17/17 de HTTP Request; la diferencia es la consulta propia 016 |
 ## Workflow de consultas (n8n) - decisiones
 
 - **Webhook POST** `/consultas` recibe `id` y `question`.

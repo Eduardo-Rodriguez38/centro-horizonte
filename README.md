@@ -22,7 +22,7 @@ inbox/*.txt ─► processor.py ─► Webhook n8n ─► leer knowledge_base.md
 ```
 
 - **`processor.py` (Python)** recorre `inbox/`, envía cada consulta (`id` = nombre del archivo, `question` = texto) al Webhook, **valida el contrato** de la respuesta y guarda el estado **después de cada consulta** (archivo temporal + `os.replace`).
-- **n8n** (en Docker) lee el documento completo, arma el prompt, llama a **Gemini** (`gemini-3.5-flash-lite`, temperatura 0, salida JSON) y devuelve un JSON con `id`, `category`, `status`, `answer`, `reason` y `sources`.
+- **n8n** (en Docker) lee el documento completo, arma el prompt y llama a **Gemini** con un **Basic LLM Chain** + **Google Gemini Chat Model** (`gemini-3.5-flash-lite`, temperatura 0). Un **Structured Output Parser** exige que la respuesta tenga los seis campos del contrato (`id`, `category`, `status`, `answer`, `reason`, `sources`), y un nodo de código final la revisa antes de responder.
 - **Estados**:
   - `resolved`: todo se responde con la documentación, con al menos una fuente.
   - `needs_review`: falta información, la consulta es ambigua, está fuera de alcance o requiere a una persona. Si una parte de la consulta no se puede responder, se deriva completa.
@@ -59,7 +59,7 @@ Los comandos de este README son para PowerShell en Windows, desde la carpeta del
 3. Entrar a http://localhost:5678 y crear la cuenta local de n8n.
 4. Crear una credencial **Google Gemini(PaLM) Api** con la clave propia (*Credentials → Add credential*).
 5. Crear un workflow vacío; en el menú `…` elegir **Import from File** y seleccionar `workflow.json`.
-6. Abrir el nodo **HTTP Request** y elegir la credencial del paso 4. Verificar que **Send Body** esté activado con `{{ $json.requestBody }}`.
+6. Abrir el nodo **Google Gemini Chat Model** y elegir la credencial del paso 4. Verificar el modelo `gemini-3.5-flash-lite` y, en *Options*, la temperatura de muestreo en `0`.
 7. Guardar y **publicar** el workflow. La URL de producción es `http://127.0.0.1:5678/webhook/consultas`.
 8. Probar una consulta:
 
@@ -96,6 +96,7 @@ Para usar otra configuración: `python processor.py otra_config.json`. Si el arc
 | `config_contrato.json` | Prueba con el servidor falso del puerto 8765 |
 | `config_mejora.json` | Comparación de la mejora (`data/state_mejora.json`) |
 | `config_demo.json` | Demostración de la defensa (`demo/inbox/`, `data/state_demo.json`) |
+| `config_llm.json` | Comparación con una variante de workflow publicada en `/webhook/consultas-llm` (`data/state_llm.json`) |
 
 ## Pruebas
 
@@ -103,16 +104,18 @@ Todas las pruebas, con el resultado esperado escrito **antes** de ejecutar y el 
 
 Resumen de resultados:
 
-- **Línea de base:** 12 de 12 consultas del curso con el estado esperado (8 `resolved`, 4 `needs_review`) y sin datos inventados.
-- **Casos propios (013 a 017):** 5 de 5 con el estado esperado (negación explícita, fuera de alcance, ambigua, varias preguntas con una sin respuesta, gestión humana).
-- **Robustez:** webhook inexistente, consulta vacía, estado corrupto, n8n apagado y recuperación, límite de 3 reintentos y respuesta que incumple el contrato. Todas se comportaron como se esperaba.
-- **Mejora evaluada:** "Guía de categorías" en el prompt, comparada con las 17 consultas. Mejoró la 015 pero empeoró la 011, así que **se descartó**.
+- **Workflow final (LLM Chain con Structured Output Parser, 2026-12-13):** 12 de 12 consultas públicas con el estado esperado; casos propios 4 de 5 (la 016 se marcó `resolved` aunque la documentación no informa el costo, cuando debería derivarse). Demo ensayada: resuelta, derivada, fallo HTTP 404 y recuperación.
+- **Versión anterior (HTTP Request, hasta el 2026-12-12):** 12 de 12 públicas y 5 de 5 casos propios. Se conserva en `alternativas/workflow_http_request.json`.
+- **Robustez del procesador:** webhook inexistente, consulta vacía, estado corrupto, n8n apagado y recuperación, límite de 3 reintentos y respuesta que incumple el contrato. Todas se comportaron como se esperaba.
+- **Alternativas comparadas con las 17 consultas:** HTTP Request 17/17; LLM Chain sin parser 15/17; LLM Chain con parser (final) 16/17.
+- **Mejora evaluada:** "Guía de categorías" en el prompt (sobre la versión HTTP Request). Mejoró la 015 pero empeoró la 011, así que **se descartó**.
 
 ## Limitaciones conocidas
 
 - Errores HTTP 500 puntuales de n8n, resueltos por el reintento; no se identificó la causa.
 - Depende de internet y de los límites de la capa gratuita de Gemini.
-- La categoría puede variar en consultas con dos temas o sobre fechas; los estados fueron siempre correctos.
+- Con el workflow final, la consulta propia 016 (dos preguntas, una sin respuesta en la documentación) se resuelve en lugar de derivarse.
+- La categoría puede variar en consultas con dos temas o sobre fechas.
 - El nodo final del workflow convierte una respuesta inválida del modelo en `needs_review`, cuando según el diseño debería ser `error`.
 - El documento se envía completo porque es corto; una base grande requeriría dividirlo.
 
@@ -124,6 +127,7 @@ Detalle en [`docs/pruebas.md`](docs/pruebas.md#limitaciones).
 - Bitácora, contribuciones y uso de IA: [`docs/bitacora.md`](docs/bitacora.md)
 - Pruebas y resultados: [`docs/pruebas.md`](docs/pruebas.md)
 - Presentación y guion de la demostración: [`presentacion/README.md`](presentacion/README.md)
+- Versiones alternativas del workflow: carpeta [`alternativas/`](alternativas/)
 - Material del curso: [especificación técnica](especificacion_tecnica.md), [guía de inicio](guia_de_inicio.md), [criterios de evaluación](criterios_evaluacion.md)
 
 ## Seguridad
